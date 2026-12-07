@@ -23,6 +23,12 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * 笔记回答执行实现：控制问题长度、并发名额和超时，调用 RagGraph 生成并校验本轮回答。
+ *
+ * <p>ConversationService 提供已组装的上下文并负责保存会话历史；本类返回统一的笔记回答对象。
+ * 工作线程实际退出后才归还名额，防止超时任务继续运行时突破并发限制。
+ */
 @Service
 public class ChatServiceImpl implements ChatService {
     private final RagGraph graph;
@@ -33,6 +39,7 @@ public class ChatServiceImpl implements ChatService {
     private final ExecutorService executor;
     private final int timeout;
 
+    /** 注入问答图及转换依赖，按配置创建最多四个并发任务、最长 90 秒的执行资源。 */
     public ChatServiceImpl(
             RagGraph graph,
             ChatConverter converter,
@@ -62,11 +69,10 @@ public class ChatServiceImpl implements ChatService {
                         new ThreadPoolExecutor.AbortPolicy());
     }
 
-    @Override
-    public AskQuestionVo ask(long ownerId, AskQuestionParam param) {
-        return ask(ownerId, param, ChatMemory.EMPTY);
-    }
-
+    /**
+     * 校验问题和笔记范围后取得名额，在工作线程中执行携带上下文的 RAG 流程并转换结果。
+     * 限流、超时、中断及模型异常按业务错误传播，调用方据此完成或释放会话轮次。
+     */
     @Override
     public AskQuestionVo ask(long ownerId, AskQuestionParam param, ChatMemory memory) {
         if (param == null
@@ -124,6 +130,7 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
+    /** 服务销毁时中断问答任务并关闭执行器。 */
     @PreDestroy
     public void close() {
         executor.shutdownNow();

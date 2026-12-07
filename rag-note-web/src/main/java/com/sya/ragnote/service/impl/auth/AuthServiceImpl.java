@@ -18,6 +18,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.Locale;
 
+/**
+ * 认证业务实现：校验密码策略、编码注册密码、验证凭据并转换用户资料。
+ *
+ * <p>注册数据交给 RegistrationService 的独立事务保存；登录身份返回给 Controller 建立 HTTP 会话。
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -28,6 +33,7 @@ public class AuthServiceImpl implements AuthService {
     private static final String DUMMY_HASH =
             "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 
+    /** 校验并编码密码、规范化用户名，再调用注册事务服务消费邀请码并创建用户。 */
     public UserVo register(RegisterParam param) {
         if (!PasswordPolicy.valid(param.getPassword())) {
             throw new ServiceSystemException(CommonResultEnum.INVALID_PARAMETER);
@@ -49,6 +55,7 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
+    /** 比对密码并检查账号状态，用户名不存在时仍执行哈希比对，以减少校验耗时差异。 */
     public LoginUser authenticate(LoginParam param) {
         if (!PasswordPolicy.valid(param.getPassword())) {
             throw new ServiceSystemException(AuthResultEnum.INVALID_CREDENTIALS);
@@ -71,6 +78,7 @@ public class AuthServiceImpl implements AuthService {
         return new LoginUser(user.getId(), user.getUsername(), user.getRole());
     }
 
+    /** 重新检查账号是否存在且启用，再返回当前用户资料。 */
     public UserVo me(long userId) {
         User user = users.findById(userId);
         if (user == null) {
@@ -82,6 +90,7 @@ public class AuthServiceImpl implements AuthService {
         return toVo(user);
     }
 
+    /** 提取可对外展示的用户字段，将编号转为字符串并排除密码哈希。 */
     public static UserVo toVo(User user) {
         UserVo vo = new UserVo();
         vo.setId(Long.toString(user.getId()));

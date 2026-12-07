@@ -20,6 +20,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * 会话上下文实现：组合有效的近期问答、旧轮次摘录和已启用的用户画像。
+ *
+ * <p>供普通笔记问答与研究问答复用；指定笔记范围时，只保留来源完全落在范围内的近期历史。
+ * 旧轮次摘要按当前有效历史即时整理，避免缓存失效来源。
+ */
 @Service
 @RequiredArgsConstructor
 public class ConversationContextServiceImpl implements ConversationContextService {
@@ -29,6 +35,10 @@ public class ConversationContextServiceImpl implements ConversationContextServic
     private final ProfileService profiles;
     private final JsonMapper json = JsonMapper.builder().build();
 
+    /**
+     * 读取启用的偏好，校验可选会话归属，再加载近期轮次和可用的旧轮次摘录。
+     * 无会话编号时仅返回偏好；近期历史按时间先后组装，便于模型理解后续追问。
+     */
     @Override
     public ChatMemory load(long ownerId, UUID id, List<UUID> noteIds) {
         var profile = profiles.get(ownerId);
@@ -59,10 +69,12 @@ public class ConversationContextServiceImpl implements ConversationContextServic
         return new ChatMemory(recent, recap, preference);
     }
 
+    /** 将历史轮次保存的 JSON 还原为回答及来源，以便筛选范围并构建上下文。 */
     private AskQuestionVo answer(ConversationTurn turn) {
         return json.readValue(turn.answerJson(), AskQuestionVo.class);
     }
 
+    /** 按 Unicode 码点截取旧轮次内容，控制摘要片段长度。 */
     private static String excerpt(String text) {
         int length = Math.min(100, text.codePointCount(0, text.length()));
         return text.substring(0, text.offsetByCodePoints(0, length));

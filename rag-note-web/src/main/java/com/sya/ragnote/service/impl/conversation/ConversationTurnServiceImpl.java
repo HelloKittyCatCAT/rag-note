@@ -10,11 +10,20 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 会话轮次状态实现：通过短事务和处理令牌协调同一会话中的并发提问及重试。
+ *
+ * <p>认领时校验消息幂等并锁定会话，模型执行交给事务外的 ChatService，完成后再校验令牌并保存回答。
+ */
 @Service
 @RequiredArgsConstructor
 public class ConversationTurnServiceImpl implements ConversationTurnService {
     private final ConversationDao dao;
 
+    /**
+     * 锁定本人会话，检查同消息编号的请求内容与已完成结果，并清理过期处理权。
+     * 会话空闲时创建处理令牌，否则拒绝冲突或仍在执行中的提问。
+     */
     @Override
     @Transactional
     public Claim claim(long ownerId, UUID id, UUID messageId, String question, String hash) {
@@ -45,6 +54,7 @@ public class ConversationTurnServiceImpl implements ConversationTurnService {
         return new Claim(token, null);
     }
 
+    /** 在事务内核对会话和处理令牌，保存回答并复查来源；来源失效时回滚本次完成操作。 */
     @Override
     @Transactional
     public void finish(long ownerId, UUID id, UUID messageId, UUID token, String answer) {
@@ -60,6 +70,7 @@ public class ConversationTurnServiceImpl implements ConversationTurnService {
         dao.touch(ownerId, id);
     }
 
+    /** 按用户、会话和令牌范围释放失败轮次的处理权，避免影响其他请求。 */
     @Override
     public void release(long ownerId, UUID id, UUID token) {
         dao.release(ownerId, id, token);

@@ -28,6 +28,12 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 
+/**
+ * 笔记管理实现：协调文件校验、内容去重、Markdown 解析、分块、向量化及笔记读写。
+ *
+ * <p>上传中的模型调用在事务外执行，数据齐备后交给 NoteIndexService 统一落库。
+ * 本类还提供面向接口的列表、详情和删除业务。
+ */
 @lombok.extern.slf4j.Slf4j
 @Service
 public class NoteServiceImpl implements NoteService {
@@ -42,6 +48,7 @@ public class NoteServiceImpl implements NoteService {
     private final Semaphore permits;
     private final ExecutorService workers;
 
+    /** 注入上传流水线依赖，并按摄入配置建立工作线程与并发配额。 */
     public NoteServiceImpl(
             NoteDao notes,
             UserDao users,
@@ -70,6 +77,7 @@ public class NoteServiceImpl implements NoteService {
                         });
     }
 
+    /** 先取得上传名额，再在 90 秒总预算内同步等待处理结果，超时或中断时取消任务。 */
     public NoteVo upload(long ownerId, UploadNoteParam param, InputStream stream, String filename) {
         long deadline = System.nanoTime() + 90_000_000_000L;
         if (!permits.tryAcquire())
@@ -77,6 +85,7 @@ public class NoteServiceImpl implements NoteService {
         FutureTask<NoteVo> task =
                 new FutureTask<>(
                         () -> uploadWithinDeadline(ownerId, param, stream, filename, deadline)) {
+                    /** 在任务实际退出时归还上传配额，避免调用方超时后提前开放并发名额。 */
                     @Override
                     public void run() {
                         try {
@@ -107,11 +116,16 @@ public class NoteServiceImpl implements NoteService {
         }
     }
 
+    /** 服务销毁时中断上传工作线程，释放执行器资源。 */
     @PreDestroy
     public void shutdown() {
         workers.shutdownNow();
     }
 
+    /**
+     * 执行完整上传流水线：复查账号、读取并去重、解析分块、生成向量，最后事务保存。
+     * 相同内容的并发写入冲突时读取已保存笔记，返回复用标记。
+     */
     private NoteVo uploadWithinDeadline(
             long ownerId,
             UploadNoteParam param,
@@ -236,6 +250,7 @@ public class NoteServiceImpl implements NoteService {
         }
     }
 
+    /** 复查账号后分页读取本人笔记，并转换成元数据列表。 */
     public PageVo<NoteVo> list(long ownerId, QueryNoteParam param) {
         active(ownerId);
         return new PageVo<>(
@@ -252,6 +267,7 @@ public class NoteServiceImpl implements NoteService {
                 param.getSize());
     }
 
+    /** 按所有者与笔记编号查询详情，不存在或不属于本人时返回笔记不存在错误。 */
     public NoteDetailVo detail(long ownerId, UUID id) {
         active(ownerId);
         Note note = notes.findOwned(ownerId, id);
@@ -259,11 +275,13 @@ public class NoteServiceImpl implements NoteService {
         return converter.detail(note);
     }
 
+    /** 复查账号后调用索引事务服务删除本人笔记。 */
     public void delete(long ownerId, UUID id) {
         active(ownerId);
         index.delete(ownerId, id);
     }
 
+    /** 进入笔记业务前确认用户编号有效，且账号仍存在并处于启用状态。 */
     private void active(long ownerId) {
         if (ownerId <= 0) throw new ServiceSystemException(AuthResultEnum.NOT_AUTHENTICATED);
         var user = users.findById(ownerId);
@@ -271,6 +289,7 @@ public class NoteServiceImpl implements NoteService {
         if (!user.isEnabled()) throw new ServiceSystemException(AuthResultEnum.ACCOUNT_DISABLED);
     }
 
+    /** 在截止时间和 2 MiB 文件限制内读取原始字节，用于内容哈希与严格 UTF-8 解码。 */
     private byte[] read(InputStream stream, long deadline) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -289,6 +308,7 @@ public class NoteServiceImpl implements NoteService {
         }
     }
 
+    /** 按 Unicode 码点限制标题或文件名长度，避免截断代理对。 */
     private String truncate(String value, int max) {
         return value.codePointCount(0, value.length()) > max
                 ? value.substring(0, value.offsetByCodePoints(0, max))

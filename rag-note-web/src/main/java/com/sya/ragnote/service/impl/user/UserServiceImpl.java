@@ -27,6 +27,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
+/**
+ * 账号管理实现：通过 DAO 完成管理员初始化、邀请码发放和用户启停。
+ *
+ * <p>账号状态变更在事务内加锁，保护管理员可用性，并在禁用账号时撤销其登录会话。
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -36,6 +41,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwords;
     private final SecureRandom random = new SecureRandom();
 
+    /** 锁定管理员初始化流程；已有管理员时直接返回，否则校验配置并创建初始账号。 */
     @Transactional(rollbackFor = Exception.class)
     public void initializeAdmin(String username, String password) {
         users.lockAdminChanges();
@@ -58,6 +64,7 @@ public class UserServiceImpl implements UserService {
         log.info("Initial administrator created userId={}", user.getId());
     }
 
+    /** 校验管理员身份，生成随机邀请码；数据库保存哈希，本次响应返回原始令牌。 */
     @Transactional(rollbackFor = Exception.class)
     public InvitationVo createInvitation(long operatorId) {
         checkAdmin(operatorId);
@@ -81,6 +88,7 @@ public class UserServiceImpl implements UserService {
         return vo;
     }
 
+    /** 在锁保护下修改账号状态，禁止自我禁用或禁用最后一个有效管理员，并撤销被禁用用户的会话。 */
     @Transactional(rollbackFor = Exception.class)
     public void updateStatus(long operatorId, UpdateUserStatusParam param) {
         users.lockAdminChanges();
@@ -109,6 +117,7 @@ public class UserServiceImpl implements UserService {
                 org.slf4j.MDC.get("requestId"));
     }
 
+    /** 验证操作人权限，通过 DAO 分页查询并转换为对外用户资料。 */
     public PageVo<UserVo> listUsers(long operatorId, QueryUserParam param) {
         checkAdmin(operatorId);
         return new PageVo<>(
@@ -122,6 +131,7 @@ public class UserServiceImpl implements UserService {
                 param.getSize());
     }
 
+    /** 复查操作人账号的存在性、启用状态与管理员角色。 */
     private void checkAdmin(long operatorId) {
         User user = users.findById(operatorId);
         if (user == null) {

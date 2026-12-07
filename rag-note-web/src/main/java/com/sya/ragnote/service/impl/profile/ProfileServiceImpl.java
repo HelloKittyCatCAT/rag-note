@@ -17,6 +17,11 @@ import com.sya.ragnote.vo.profile.ProfileVo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+/**
+ * 个人画像业务实现：持久化用户确认的偏好，并从近期会话原话中生成待确认建议。
+ *
+ * <p>建议须能追溯到本人会话中的用户消息，写入长期画像统一通过 save 方法完成。
+ */
 @Service
 @RequiredArgsConstructor
 public class ProfileServiceImpl implements ProfileService {
@@ -25,8 +30,10 @@ public class ProfileServiceImpl implements ProfileService {
     private final ChatModelClient model;
     private final JsonMapper json = JsonMapper.builder().build();
 
+    /** 提供给建议提取模型的用户原话及其消息编号。 */
     private record UserStatement(UUID clientMessageId, String question) {}
 
+    /** 从 DAO 读取本人画像，尚未设置时返回默认关闭状态。 */
     @Override
     public ProfileVo get(long ownerId) {
         var profile = dao.find(ownerId);
@@ -34,6 +41,7 @@ public class ProfileServiceImpl implements ProfileService {
                 : new ProfileVo(profile.enabled(), profile.learningGoal(), profile.explanationPreference());
     }
 
+    /** 仅持久化本次由用户主动提交的目标、偏好和启用状态。 */
     @Override
     public ProfileVo save(long ownerId, SaveProfileParam param) {
         // 只有用户主动提交的内容进入长期画像，笔记主题不能当作掌握程度。
@@ -41,6 +49,10 @@ public class ProfileServiceImpl implements ProfileService {
         return new ProfileVo(param.enabled(), param.learningGoal(), param.explanationPreference());
     }
 
+    /**
+     * 校验会话归属，从最近四轮用户原话提取建议，并核对消息编号、引用原文和长度。
+     * 模型输出格式无效时返回空建议，提取结果供用户审阅。
+     */
     @Override
     public ProfileSuggestionVo suggest(long ownerId, UUID conversationId) {
         if (conversations.find(ownerId, conversationId) == null) {
@@ -73,6 +85,7 @@ public class ProfileServiceImpl implements ProfileService {
         }
     }
 
+    /** 按用户范围清除已保存的长期画像。 */
     @Override
     public void delete(long ownerId) { dao.delete(ownerId); }
 }

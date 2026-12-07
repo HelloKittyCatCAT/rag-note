@@ -30,7 +30,7 @@ class HttpContractTest {
     }
 
     @Test
-    void allThirteenOperationsHaveExplicitResponsesAndPermissions() throws IOException {
+    void allTwelveOperationsHaveExplicitResponsesAndPermissions() throws IOException {
         JsonNode spec = contract();
         assertEquals("3.0.3", spec.path("openapi").asString(""));
         Set<String> ids = new HashSet<>();
@@ -54,7 +54,8 @@ class HttpContractTest {
                 operations++;
             }
         }
-        assertEquals(13, operations);
+        assertEquals(12, operations);
+        assertFalse(spec.path("paths").has("/api/chat/ask"));
         assertFalse(spec.path("paths").has("/api/research/ask"));
         checkReferences(spec, spec);
     }

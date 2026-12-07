@@ -6,6 +6,9 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 public enum ResearchResultEnum implements ResultCode {
+    MCP_PROVIDER_UNAVAILABLE(42007, "MCP 平台未启用或不可用"),
+    MCP_TOOL_FAILED(42008, "MCP 工具执行失败"),
+    MCP_RESULT_TOO_LARGE(42009, "MCP 工具返回内容过大"),
     DISABLED(42001, "研究功能未开启"),
     WEB_UNAVAILABLE(42002, "网页搜索暂不可用"),
     PAGE_UNREADABLE(42004, "网页不可读取"),

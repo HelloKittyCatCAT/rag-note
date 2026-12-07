@@ -15,6 +15,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 
+/**
+ * 笔记回答校验实现：解析模型约定的 JSON，核对证据编号、正文引用与结构限制。
+ *
+ * <p>先复查来源归属及存续；来源有效但模型格式或引用不合格时，返回固定提示与检索证据。
+ * 模型声明证据不足时返回对应状态，供客户端区分结果。
+ */
 @Service
 public class AnswerValidationServiceImpl implements AnswerValidationService {
     private static final String FALLBACK = "无法生成通过引用校验的回答，请查看检索到的相关片段。";
@@ -24,10 +30,15 @@ public class AnswerValidationServiceImpl implements AnswerValidationService {
     private final JsonMapper mapper =
             JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 
+    /** 注入笔记检索服务，用于回答返回前复查证据来源。 */
     public AnswerValidationServiceImpl(NoteSearchService search) {
         this.search = search;
     }
 
+    /**
+     * 复查证据后验证输出长度、JSON 字段、来源编号和正文标记的一致性。
+     * 格式错误降级为仅展示证据，来源复查产生的业务异常向上层传播。
+     */
     @Override
     public ValidatedAnswer validate(long ownerId, List<NoteEvidence> evidence, String raw) {
         // 正常答案和降级结果都会带来源，先统一复查这些片段的访问权限。

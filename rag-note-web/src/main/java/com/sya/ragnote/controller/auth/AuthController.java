@@ -26,6 +26,11 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * 认证接口入口（{@code /api/auth}）：提供 CSRF 令牌、注册、登录和当前用户查询。
+ *
+ * <p>账号与密码校验交给 {@link AuthService}；本层负责绑定请求，并在登录成功后建立 HTTP 会话。
+ */
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -36,6 +41,7 @@ public class AuthController {
     private final SessionAuthenticationStrategy sessions;
     private final SecurityContextRepository contexts;
 
+    /** 返回 CSRF 令牌及其请求头名称，供客户端在后续写请求中携带。 */
     @GetMapping("/csrf")
     @Operation(summary = "获取CSRF令牌")
     public ResultVo<CsrfVo> csrf(CsrfToken token) {
@@ -45,12 +51,14 @@ public class AuthController {
         return responses.ok(vo);
     }
 
+    /** 接收邀请码注册请求，返回新用户资料；注册成功后仍需单独登录。 */
     @PostMapping("/register")
     @Operation(summary = "邀请码注册")
     public ResultVo<UserVo> register(@Valid @RequestBody RegisterParam param) {
         return responses.ok(auth.register(param));
     }
 
+    /** 校验登录凭据，执行会话认证策略并保存安全上下文，返回当前用户资料。 */
     @PostMapping("/login")
     @Operation(summary = "登录")
     public ResultVo<UserVo> login(
@@ -72,6 +80,7 @@ public class AuthController {
         return responses.ok(auth.me(user.id()));
     }
 
+    /** 从已认证上下文取得用户编号，查询当前有效用户资料。 */
     @GetMapping("/me")
     @Operation(summary = "当前用户")
     public ResultVo<UserVo> me() {

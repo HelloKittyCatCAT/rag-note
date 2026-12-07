@@ -15,12 +15,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
+/**
+ * 注册事务实现：锁定邀请码并将用户创建与邀请码消费放在同一事务中。
+ *
+ * <p>由 AuthServiceImpl 调用，独立的 Spring 服务确保注册事务经过代理生效。
+ */
 @Service
 @RequiredArgsConstructor
 public class RegistrationServiceImpl implements RegistrationService {
     private final InvitationDao invitations;
     private final UserDao users;
 
+    /** 校验邀请码有效期、使用状态与用户名唯一性，任一步写入失败均回滚本次注册。 */
     @Transactional(rollbackFor = Exception.class)
     public User createUser(String username, String passwordHash, String inviteHash) {
         var invitation = invitations.findByHashForUpdate(inviteHash);

@@ -9,6 +9,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 学习概览实现：在一致的数据库快照中分页读取本人笔记，按标题和章节整理主题。
+ *
+ * <p>限制一次汇总的笔记数量，并在结果中标明实际覆盖数量与是否截断。
+ */
 @Service
 @RequiredArgsConstructor
 public class LearningOverviewServiceImpl implements LearningOverviewService {
@@ -16,6 +21,7 @@ public class LearningOverviewServiceImpl implements LearningOverviewService {
     private static final int MAX_NOTES = 500;
     private final NoteDao notes;
 
+    /** 在只读可重复读事务中汇总主题，按主题去重笔记编号并返回统计覆盖信息。 */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public LearningOverviewVo overview(long ownerId) {

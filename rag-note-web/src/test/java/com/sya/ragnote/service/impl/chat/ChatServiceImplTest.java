@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import com.sya.ragnote.config.RagProperties;
 import com.sya.ragnote.converter.chat.ChatConverter;
+import com.sya.ragnote.dto.chat.ChatMemory;
 import com.sya.ragnote.dto.chat.ValidatedAnswer;
 import com.sya.ragnote.enums.result.ChatResultEnum;
 import com.sya.ragnote.exception.ServiceSystemException;
@@ -43,10 +44,10 @@ class ChatServiceImplTest {
         try {
             var futures = new java.util.ArrayList<Future<?>>();
             for (int i = 0; i < 4; i++) {
-                futures.add(callers.submit(() -> service.ask(1, param())));
+                futures.add(callers.submit(() -> service.ask(1, param(), ChatMemory.EMPTY)));
             }
             assertTrue(entered.await(5, TimeUnit.SECONDS));
-            var error = assertThrows(ServiceSystemException.class, () -> service.ask(1, param()));
+            var error = assertThrows(ServiceSystemException.class, () -> service.ask(1, param(), ChatMemory.EMPTY));
             assertEquals(ChatResultEnum.REQUEST_LIMIT_EXCEEDED, error.getResultCode());
             finish.countDown();
             for (var future : futures) {
@@ -78,7 +79,7 @@ class ChatServiceImplTest {
                         properties,
                         new Responses());
         try {
-            var error = assertThrows(ServiceSystemException.class, () -> service.ask(1, param()));
+            var error = assertThrows(ServiceSystemException.class, () -> service.ask(1, param(), ChatMemory.EMPTY));
             assertEquals(ChatResultEnum.MODEL_TIMEOUT, error.getResultCode());
         } finally {
             service.close();

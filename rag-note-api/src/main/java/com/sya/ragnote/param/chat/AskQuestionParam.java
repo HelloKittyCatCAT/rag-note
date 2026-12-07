@@ -8,9 +8,9 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
 
-/** 仅依据本人笔记的单轮问答 */
+/** 笔记问答参数 */
 @Data
-@Schema(description = "仅依据本人笔记的单轮问答")
+@Schema(description = "笔记问答参数")
 public class AskQuestionParam {
     @Schema(description = "用户问题")
     @NotBlank

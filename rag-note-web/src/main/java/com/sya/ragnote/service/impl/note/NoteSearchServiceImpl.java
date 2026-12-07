@@ -15,6 +15,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
+/**
+ * 笔记证据检索实现：校验范围、生成查询向量、筛选分块，并在回答返回前复查来源。
+ *
+ * <p>DAO 封装所有者范围内的数据库访问，本层负责模型兼容性、相似度筛选、证据去重与长度预算。
+ */
 @Service
 public class NoteSearchServiceImpl implements NoteSearchService {
     private final NoteDao notes;
@@ -24,6 +29,7 @@ public class NoteSearchServiceImpl implements NoteSearchService {
     private final TokenCounter tokens;
     private final RagProperties properties;
 
+    /** 注入笔记访问、嵌入模型、令牌计数及检索配置依赖。 */
     public NoteSearchServiceImpl(
             NoteDao notes,
             NoteChunkDao chunks,
@@ -39,6 +45,7 @@ public class NoteSearchServiceImpl implements NoteSearchService {
         this.properties = properties;
     }
 
+    /** 复查账号，将省略范围解析为本人全库；显式编号去重后须全部通过归属检查。 */
     @Override
     public NoteScope validateScope(long ownerId, List<UUID> noteIds) {
         var user = users.findById(ownerId);
@@ -64,6 +71,10 @@ public class NoteSearchServiceImpl implements NoteSearchService {
         return new NoteScope(ids, false, false);
     }
 
+    /**
+     * 确认分块向量模型兼容后检索候选，按相似度排序并去除重叠内容。
+     * 最终证据同时受来源数量与令牌预算约束，空笔记范围直接返回空集合。
+     */
     @Override
     public List<NoteEvidence> search(long ownerId, NoteSearchQuery query) {
         if (query.scope().empty()) {
@@ -118,6 +129,7 @@ public class NoteSearchServiceImpl implements NoteSearchService {
         return List.copyOf(selected);
     }
 
+    /** 统一换行后检查内容包含或首尾大段重叠，用于减少同一笔记的重复证据。 */
     private static boolean overlaps(String a, String b) {
         a = a.replace("\r\n", "\n").replace('\r', '\n').strip();
         b = b.replace("\r\n", "\n").replace('\r', '\n').strip();
@@ -137,6 +149,7 @@ public class NoteSearchServiceImpl implements NoteSearchService {
         return false;
     }
 
+    /** 返回回答前批量复查所有来源及账号，发现笔记或分块已失效时抛出来源变更异常。 */
     @Override
     public void validateEvidence(long ownerId, List<NoteEvidence> evidence) {
         var user = users.findById(ownerId);
