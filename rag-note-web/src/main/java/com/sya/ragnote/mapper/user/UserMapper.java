@@ -10,9 +10,6 @@ public interface UserMapper {
     @Select("SELECT * FROM app_user WHERE id=#{id}")
     User findById(long id);
 
-    @Select("SELECT * FROM app_user WHERE id=#{id} FOR UPDATE")
-    User lockById(long id);
-
     @Select("SELECT * FROM app_user WHERE username=#{username}")
     User findByUsername(String username);
 
@@ -28,11 +25,8 @@ public interface UserMapper {
     @Select("SELECT count(*) FROM app_user WHERE role='ADMIN' AND enabled=true")
     long countEnabledAdmins();
 
-    @Select("SELECT true FROM pg_advisory_xact_lock(728461991)")
-    boolean lockAdminChanges();
-
-    @Update("UPDATE app_user SET enabled=#{enabled} WHERE id=#{id}")
-    int updateEnabled(@Param("id") long id, @Param("enabled") boolean enabled);
+    @Update("UPDATE app_user SET enabled=#{enabled} WHERE id=#{id} AND enabled=#{expectedEnabled}")
+    int updateEnabled(@Param("id") long id, @Param("expectedEnabled") boolean expectedEnabled, @Param("enabled") boolean enabled);
 
     @Select("SELECT count(*) FROM app_user")
     long countUsers();

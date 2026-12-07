@@ -3,7 +3,7 @@ package com.sya.ragnote.service.auth;
 import com.sya.ragnote.entity.user.User;
 
 /**
- * 注册事务服务：将创建用户与消费邀请码作为一个原子操作。
+ * 注册编排服务：将锁定邀请码和用户名，在事务外校验，再通过独立服务原子写入用户和邀请码。
  *
  * <p>由 AuthService 在完成密码校验和哈希后调用；返回实体供 Web 模块内部继续处理。
  */

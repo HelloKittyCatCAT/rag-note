@@ -7,8 +7,8 @@ import org.apache.ibatis.annotations.*;
 import java.util.UUID;
 
 public interface InvitationMapper {
-    @Select("SELECT * FROM invitation WHERE token_hash=#{hash} FOR UPDATE")
-    Invitation findByHashForUpdate(String hash);
+    @Select("SELECT * FROM invitation WHERE token_hash=#{hash}")
+    Invitation findByHash(String hash);
 
     @Insert(
             "INSERT INTO invitation(id,token_hash,created_by,expires_at)"

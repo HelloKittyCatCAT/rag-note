@@ -13,13 +13,14 @@ import static org.mockito.Mockito.*;
 
 class ConversationTurnServiceImplTest {
     private final ConversationDao dao = mock(ConversationDao.class);
-    private final ConversationTurnServiceImpl turns = new ConversationTurnServiceImpl(dao);
+    private final ConversationTurnServiceImpl turns = new ConversationTurnServiceImpl(dao, com.sya.ragnote.support.LockFixtures.acquired(),
+            mock(com.sya.ragnote.service.conversation.ConversationTurnWriteService.class));
     private final UUID id = UUID.randomUUID();
     private final UUID messageId = UUID.randomUUID();
 
     @Test
     void reusesCompletedTurnWithSameRequest() {
-        when(dao.lock(7, id)).thenReturn(id);
+        when(dao.find(7, id)).thenReturn(new com.sya.ragnote.entity.conversation.Conversation(id, "会话", java.time.Instant.now()));
         var completed = new ConversationTurn(messageId, "问题", "hash", "{}", true);
         when(dao.findTurn(7, id, messageId)).thenReturn(completed);
 
@@ -29,7 +30,7 @@ class ConversationTurnServiceImplTest {
 
     @Test
     void rejectsMessageIdReuseAndDeletedSources() {
-        when(dao.lock(7, id)).thenReturn(id);
+        when(dao.find(7, id)).thenReturn(new com.sya.ragnote.entity.conversation.Conversation(id, "会话", java.time.Instant.now()));
         when(dao.findTurn(7, id, messageId))
                 .thenReturn(new ConversationTurn(messageId, "问题", "hash", "{}", false));
 
@@ -44,7 +45,7 @@ class ConversationTurnServiceImplTest {
     void anotherUsersConversationStopsBeforeReadingTurns() {
         assertEquals(ConversationResultEnum.NOT_FOUND, assertThrows(ServiceSystemException.class,
                 () -> turns.claim(8, id, messageId, "问题", "hash")).getResultCode());
-        verify(dao).lock(8, id);
+        verify(dao).find(8, id);
         verifyNoMoreInteractions(dao);
     }
 }

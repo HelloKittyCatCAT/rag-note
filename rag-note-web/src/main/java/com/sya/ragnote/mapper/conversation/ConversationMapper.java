@@ -27,9 +27,6 @@ public interface ConversationMapper {
     @Select("SELECT id,title,updated_at FROM conversation WHERE owner_id=#{ownerId} AND id=#{id}")
     Conversation find(@Param("ownerId") long ownerId, @Param("id") UUID id);
 
-    @Select("SELECT id FROM conversation WHERE owner_id=#{ownerId} AND id=#{id} FOR UPDATE")
-    UUID lock(@Param("ownerId") long ownerId, @Param("id") UUID id);
-
     @Select("SELECT id,title,updated_at FROM conversation WHERE owner_id=#{ownerId} ORDER BY updated_at DESC,id LIMIT #{limit} OFFSET #{offset}")
     List<Conversation> list(@Param("ownerId") long ownerId, @Param("offset") long offset, @Param("limit") int limit);
 
@@ -42,7 +39,7 @@ public interface ConversationMapper {
     @Update("UPDATE conversation_turn SET lease_token=NULL,lease_until=NULL WHERE owner_id=#{ownerId} AND conversation_id=#{id} AND lease_until <= clock_timestamp()")
     int expire(@Param("ownerId") long ownerId, @Param("id") UUID id);
 
-    @Select("SELECT EXISTS(SELECT 1 FROM conversation_turn WHERE owner_id=#{ownerId} AND conversation_id=#{id} AND lease_token IS NOT NULL)")
+    @Select("SELECT EXISTS(SELECT 1 FROM conversation_turn WHERE owner_id=#{ownerId} AND conversation_id=#{id} AND lease_token IS NOT NULL AND lease_until>clock_timestamp())")
     boolean busy(@Param("ownerId") long ownerId, @Param("id") UUID id);
 
     @Select(TURN_SELECT + " AND t.client_message_id=#{messageId}")
@@ -60,14 +57,29 @@ public interface ConversationMapper {
     ON CONFLICT(conversation_id,client_message_id) DO UPDATE
     SET seq=DEFAULT,lease_token=excluded.lease_token,lease_until=excluded.lease_until
     WHERE conversation_turn.owner_id=#{ownerId} AND conversation_turn.answer_json IS NULL
+      AND conversation_turn.request_hash=#{hash} AND conversation_turn.lease_token IS NULL
     """)
     int claim(@Param("ownerId") long ownerId, @Param("id") UUID id, @Param("messageId") UUID messageId, @Param("question") String question, @Param("hash") String hash, @Param("token") UUID token);
+
+    @Select("""
+    SELECT NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(CAST(#{answer} AS jsonb)->'sources') source
+        WHERE NOT EXISTS (SELECT 1 FROM note_chunk c WHERE c.owner_id=#{ownerId}
+            AND c.note_id=CAST(source->>'noteId' AS uuid) AND c.id=CAST(source->>'chunkId' AS uuid))
+    )
+    """)
+    boolean sourcesAvailable(@Param("ownerId") long ownerId, @Param("answer") String answer);
 
     @Update("""
     UPDATE conversation_turn SET answer_json=CAST(#{answer} AS jsonb), lease_token=NULL, lease_until=NULL
     WHERE owner_id=#{ownerId} AND conversation_id=#{id} AND lease_token=#{token}
       AND lease_until>clock_timestamp()
       AND EXISTS(SELECT 1 FROM app_user WHERE id=#{ownerId} AND enabled)
+      AND NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(CAST(#{answer} AS jsonb)->'sources') source
+        WHERE NOT EXISTS (SELECT 1 FROM note_chunk c WHERE c.owner_id=#{ownerId}
+            AND c.note_id=CAST(source->>'noteId' AS uuid) AND c.id=CAST(source->>'chunkId' AS uuid))
+    )
     """)
     int finish(@Param("ownerId") long ownerId, @Param("id") UUID id, @Param("token") UUID token, @Param("answer") String answer);
 

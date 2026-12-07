@@ -1,18 +1,21 @@
 package com.sya.ragnote.service.impl.conversation;
 
+import com.sya.ragnote.constants.RedissonConstant;
 import com.sya.ragnote.dao.conversation.ConversationDao;
 import com.sya.ragnote.entity.conversation.Conversation;
 import com.sya.ragnote.entity.conversation.ConversationTurn;
 import com.sya.ragnote.enums.result.ConversationResultEnum;
 import com.sya.ragnote.exception.ServiceSystemException;
+import com.sya.ragnote.lock.BusinessLocks;
 import com.sya.ragnote.param.chat.AskQuestionParam;
 import com.sya.ragnote.param.common.PageParam;
 import com.sya.ragnote.param.conversation.ConversationAskParam;
 import com.sya.ragnote.param.conversation.CreateConversationParam;
 import com.sya.ragnote.service.chat.ChatService;
-import com.sya.ragnote.service.conversation.ConversationService;
 import com.sya.ragnote.service.conversation.ConversationContextService;
+import com.sya.ragnote.service.conversation.ConversationService;
 import com.sya.ragnote.service.conversation.ConversationTurnService;
+import com.sya.ragnote.service.conversation.ConversationWriteService;
 import com.sya.ragnote.vo.chat.AskQuestionVo;
 import com.sya.ragnote.vo.common.PageVo;
 import com.sya.ragnote.vo.conversation.ConversationTurnVo;
@@ -38,13 +41,15 @@ public class ConversationServiceImpl implements ConversationService {
     private final ConversationTurnService turns;
     private final ChatService chat;
     private final ConversationContextService context;
+    private final BusinessLocks locks;
+    private final ConversationWriteService writes;
     private final JsonMapper json = JsonMapper.builder().build();
 
     /** 生成会话编号，保存归属与去除首尾空白的标题后读取会话资料。 */
     @Override
     public ConversationVo create(long ownerId, CreateConversationParam param) {
         UUID id = UUID.randomUUID();
-        dao.insert(ownerId, id, param.title().strip());
+        writes.create(ownerId, id, param.title().strip());
         return toVo(dao.find(ownerId, id));
     }
 
@@ -73,32 +78,38 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public ConversationTurnVo ask(long ownerId, ConversationAskParam param) {
         UUID id = param.conversationId();
-        var message = param.message();
-        var claim = turns.claim(ownerId, id, param.clientMessageId(), message.getQuestion(), hash(message));
-        if (claim.completed() != null) {
-            return toVo(claim.completed());
-        }
-        try {
-            // 历史、摘要和画像在调用模型前统一组装，研究模式复用同一个入口。
-            var memory = context.load(ownerId, id, message.getNoteIds());
-            var answer = chat.ask(ownerId, message, memory);
-            turns.finish(ownerId, id, param.clientMessageId(), claim.token(), json.writeValueAsString(answer));
-            return new ConversationTurnVo(param.clientMessageId(), message.getQuestion(), answer);
-        } catch (RuntimeException failure) {
-            try {
-                turns.release(ownerId, id, claim.token());
-            } catch (RuntimeException releaseFailure) {
-                failure.addSuppressed(releaseFailure);
+        // 锁覆盖模型调用及回答事务，watchdog 续期；删除入口使用同一把会话锁。
+        try (var conversationLock = locks.acquire(RedissonConstant.CONVERSATION.formatted(ownerId, id))) {
+            var message = param.message();
+            var claim = turns.claim(ownerId, id, param.clientMessageId(), message.getQuestion(), hash(message));
+            if (claim.completed() != null) {
+                return toVo(claim.completed());
             }
-            throw failure;
+            try {
+                // 历史、摘要和画像在调用模型前统一组装，研究模式复用同一个入口。
+                var memory = context.load(ownerId, id, message.getNoteIds());
+                var answer = chat.ask(ownerId, message, memory);
+                turns.finish(ownerId, id, param.clientMessageId(), claim.token(), json.writeValueAsString(answer));
+                return new ConversationTurnVo(param.clientMessageId(), message.getQuestion(), answer);
+            } catch (RuntimeException failure) {
+                try {
+                    turns.release(ownerId, id, claim.token());
+                } catch (RuntimeException releaseFailure) {
+                    failure.addSuppressed(releaseFailure);
+                }
+                throw failure;
+            }
         }
     }
 
     /** 按所有者范围删除会话，未匹配时抛出会话不存在异常。 */
     @Override
     public void delete(long ownerId, UUID id) {
-        if (dao.delete(ownerId, id) == 0) {
-            throw new ServiceSystemException(ConversationResultEnum.NOT_FOUND);
+        try (var conversationLock = locks.acquire(RedissonConstant.CONVERSATION.formatted(ownerId, id))) {
+            if (dao.find(ownerId, id) == null) {
+                throw new ServiceSystemException(ConversationResultEnum.NOT_FOUND);
+            }
+            writes.delete(ownerId, id);
         }
     }
 

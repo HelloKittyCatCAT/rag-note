@@ -45,6 +45,7 @@ class ApplicationWiringTest {
     @Autowired PasswordEncoder passwords;
     @Autowired SqlSessionFactory sql;
     @MockitoBean UserDao users;
+    @MockitoBean org.redisson.api.RedissonClient redisson;
     @MockitoBean BootstrapAdminInitializer bootstrap;
     @MockitoBean DatabaseSchemaInitializer schemaInitializer;
     private final JsonMapper json = JsonMapper.builder().build();

@@ -19,16 +19,15 @@ public class UserDaoImpl implements UserDao {
         return mapper.findById(id);
     }
 
-    public User lockById(long id) {
-        return mapper.lockById(id);
-    }
-
     public User findByUsername(String username) {
         return mapper.findByUsername(username);
     }
 
     public void insert(User user) {
-        mapper.insert(user);
+        if (mapper.insert(user) != 1) {
+            throw new com.sya.ragnote.exception.ServiceSystemException(
+                    com.sya.ragnote.enums.result.AuthResultEnum.REGISTRATION_FAILED);
+        }
     }
 
     public long countAdmins() {
@@ -39,12 +38,8 @@ public class UserDaoImpl implements UserDao {
         return mapper.countEnabledAdmins();
     }
 
-    public void lockAdminChanges() {
-        mapper.lockAdminChanges();
-    }
-
-    public int updateEnabled(long id, boolean enabled) {
-        return mapper.updateEnabled(id, enabled);
+    public int updateEnabled(long id, boolean expectedEnabled, boolean enabled) {
+        return mapper.updateEnabled(id, expectedEnabled, enabled);
     }
 
     public long countUsers() {

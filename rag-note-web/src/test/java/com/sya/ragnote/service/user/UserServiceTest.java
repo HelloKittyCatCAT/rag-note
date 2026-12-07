@@ -19,7 +19,9 @@ class UserServiceTest {
     final UserDao users = mock(UserDao.class);
     final InvitationDao invitations = mock(InvitationDao.class);
     final UserService service =
-            new UserServiceImpl(users, invitations, mock(PasswordEncoder.class));
+            new UserServiceImpl(users, mock(PasswordEncoder.class),
+                    com.sya.ragnote.support.LockFixtures.acquired(),
+                    new com.sya.ragnote.service.impl.user.UserWriteServiceImpl(users, invitations));
 
     User admin(long id) {
         User user = new User();
@@ -39,14 +41,14 @@ class UserServiceTest {
     @Test
     void cannotDisableSelf() {
         when(users.findById(1)).thenReturn(admin(1));
-        when(users.lockById(1)).thenReturn(admin(1));
+        when(users.findById(1)).thenReturn(admin(1));
         assertEquals(
                 UserResultEnum.ADMIN_DISABLE_NOT_ALLOWED,
                 assertThrows(
                                 ServiceSystemException.class,
                                 () -> service.updateStatus(1, disable(1)))
                         .getResultCode());
-        verify(users, never()).updateEnabled(anyLong(), anyBoolean());
+        verify(users, never()).updateEnabled(anyLong(), anyBoolean(), anyBoolean());
     }
 
     @Test
@@ -56,13 +58,13 @@ class UserServiceTest {
         target.setId(2L);
         target.setRole(UserRole.USER);
         target.setEnabled(true);
-        when(users.lockById(2)).thenReturn(target);
+        when(users.findById(2)).thenReturn(target);
+        when(users.updateEnabled(2, true, false)).thenReturn(1);
         service.updateStatus(1, disable(2));
         var order = inOrder(users);
-        order.verify(users).lockAdminChanges();
         order.verify(users).findById(1);
-        order.verify(users).lockById(2);
-        order.verify(users).updateEnabled(2, false);
+        order.verify(users).findById(2);
+        order.verify(users).updateEnabled(2, true, false);
         order.verify(users).revokeSessions(2);
     }
 
@@ -86,7 +88,7 @@ class UserServiceTest {
 
     @Test
     void firstAdminRequiresValidEnvironmentCredentials() {
-        assertThrows(IllegalStateException.class, () -> service.initializeAdmin(null, null));
+        assertThrows(ServiceSystemException.class, () -> service.initializeAdmin(null, null));
         verify(users, never()).insert(any());
     }
 }

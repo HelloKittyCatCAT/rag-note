@@ -23,11 +23,6 @@ public class ConversationDaoImpl implements ConversationDao {
     }
 
     @Override
-    public UUID lock(long ownerId, UUID id) {
-        return mapper.lock(ownerId, id);
-    }
-
-    @Override
     public List<Conversation> list(long ownerId, long offset, int limit) {
         return mapper.list(ownerId, offset, limit);
     }
@@ -70,6 +65,11 @@ public class ConversationDaoImpl implements ConversationDao {
     @Override
     public int claim(long ownerId, UUID id, UUID messageId, String question, String hash, UUID token) {
         return mapper.claim(ownerId, id, messageId, question, hash, token);
+    }
+
+    @Override
+    public boolean sourcesAvailable(long ownerId, String answer) {
+        return mapper.sourcesAvailable(ownerId, answer);
     }
 
     @Override

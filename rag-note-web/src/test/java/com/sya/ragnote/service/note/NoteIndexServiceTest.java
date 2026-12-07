@@ -24,14 +24,16 @@ class NoteIndexServiceTest {
         var user = new User();
         user.setId(1L);
         user.setEnabled(true);
-        when(users.lockById(1)).thenReturn(user);
+        when(users.findById(1)).thenReturn(user);
         Note incoming = new Note();
         incoming.setOwnerId(1);
         incoming.setContentSha256("same");
         Note existing = new Note();
         existing.setId(UUID.randomUUID());
         when(notes.findOwnedByHash(1, "same")).thenReturn(existing);
-        var service = new NoteIndexServiceImpl(notes, chunks, users, properties);
+        var service = new NoteIndexServiceImpl(notes, users, properties,
+                com.sya.ragnote.support.LockFixtures.acquired(),
+                new com.sya.ragnote.service.impl.note.NoteIndexWriteServiceImpl(notes, chunks));
         assertSame(existing, service.saveIndexedNote(incoming, List.of(), Long.MAX_VALUE));
         verify(notes, never()).countOwned(anyLong());
         verify(notes, never()).insert(any());

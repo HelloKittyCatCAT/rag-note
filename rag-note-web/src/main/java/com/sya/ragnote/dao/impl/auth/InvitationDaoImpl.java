@@ -15,12 +15,15 @@ import java.util.UUID;
 public class InvitationDaoImpl implements InvitationDao {
     private final InvitationMapper mapper;
 
-    public Invitation findByHashForUpdate(String hash) {
-        return mapper.findByHashForUpdate(hash);
+    public Invitation findByHash(String hash) {
+        return mapper.findByHash(hash);
     }
 
     public void insert(Invitation invitation) {
-        mapper.insert(invitation);
+        if (mapper.insert(invitation) != 1) {
+            throw new com.sya.ragnote.exception.ServiceSystemException(
+                    com.sya.ragnote.enums.result.CommonResultEnum.INTERNAL_ERROR);
+        }
     }
 
     public int markUsed(UUID id, long userId) {

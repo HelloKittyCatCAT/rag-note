@@ -20,7 +20,9 @@ import java.util.UUID;
 class RegistrationServiceTest {
     final UserDao users = mock(UserDao.class);
     final InvitationDao invitations = mock(InvitationDao.class);
-    final RegistrationService service = new RegistrationServiceImpl(invitations, users);
+    final RegistrationService service = new RegistrationServiceImpl(invitations, users,
+                    com.sya.ragnote.support.LockFixtures.acquired(),
+                    new com.sya.ragnote.service.impl.auth.RegistrationWriteServiceImpl(users, invitations));
 
     Invitation invitation() {
         Invitation i = new Invitation();
@@ -33,7 +35,7 @@ class RegistrationServiceTest {
     void expiredInvitationDoesNotCreateAccount() {
         Invitation i = invitation();
         i.setExpiresAt(Instant.now().minusSeconds(1));
-        when(invitations.findByHashForUpdate("hash")).thenReturn(i);
+        when(invitations.findByHash("hash")).thenReturn(i);
         assertEquals(
                 AuthResultEnum.REGISTRATION_FAILED,
                 assertThrows(
@@ -47,7 +49,7 @@ class RegistrationServiceTest {
     void consumedInvitationDoesNotCreateAccount() {
         Invitation i = invitation();
         i.setUsedBy(2L);
-        when(invitations.findByHashForUpdate("hash")).thenReturn(i);
+        when(invitations.findByHash("hash")).thenReturn(i);
         assertThrows(
                 ServiceSystemException.class, () -> service.createUser("alice", "encoded", "hash"));
         verifyNoInteractions(users);
@@ -56,7 +58,7 @@ class RegistrationServiceTest {
     @Test
     void registrationAlwaysCreatesUserAndConsumesInvitation() {
         Invitation i = invitation();
-        when(invitations.findByHashForUpdate("hash")).thenReturn(i);
+        when(invitations.findByHash("hash")).thenReturn(i);
         doAnswer(
                         a -> {
                             a.getArgument(0, User.class).setId(11L);
@@ -74,7 +76,7 @@ class RegistrationServiceTest {
     @Test
     void failedAtomicConsumePropagatesFailureForTransactionRollback() {
         Invitation i = invitation();
-        when(invitations.findByHashForUpdate("hash")).thenReturn(i);
+        when(invitations.findByHash("hash")).thenReturn(i);
         doAnswer(
                         a -> {
                             a.getArgument(0, User.class).setId(11L);

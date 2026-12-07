@@ -7,8 +7,6 @@ import java.util.List;
 public interface UserDao {
     User findById(long id);
 
-    User lockById(long id);
-
     User findByUsername(String username);
 
     void insert(User user);
@@ -17,9 +15,7 @@ public interface UserDao {
 
     long countEnabledAdmins();
 
-    void lockAdminChanges();
-
-    int updateEnabled(long id, boolean enabled);
+    int updateEnabled(long id, boolean expectedEnabled, boolean enabled);
 
     long countUsers();
 

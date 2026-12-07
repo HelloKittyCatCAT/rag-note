@@ -48,6 +48,16 @@ management:
     health:
       show-details: never
 rag:
+  # Redis 为所有业务写锁的必需依赖。配置在启动时读取，修改后重启服务。
+  redis-lock:
+    address: ${REDIS_ADDRESS:redis://127.0.0.1:6379}
+    username: ${REDIS_USERNAME:}
+    password: ${REDIS_PASSWORD:}
+    database: ${REDIS_DATABASE:0}
+    # 等待锁的上限，毫秒，0~10000；超时拒绝业务操作。
+    wait-millis: ${REDIS_LOCK_WAIT_MILLIS:2000}
+    # watchdog 续期基准，毫秒，10000~300000；未指定固定 leaseTime。
+    watchdog-millis: ${REDIS_LOCK_WATCHDOG_MILLIS:30000}
   research:
     enabled: ${RESEARCH_ENABLED:false}
   bootstrap:
